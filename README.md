@@ -57,28 +57,233 @@
 | `philo_bonus/` | 보너스 초기 시도 |
 | **`mk3/`** | 최종 구현. `mandatory/`(스레드), `bonus/`(프로세스) |
 
-## 실행
+## 실행 가이드
+
+아래 화면은 GitHub Actions 가상 머신에서 실제로 실행한 결과입니다. 창 제목에 macOS가 붙은 화면과 빌드 화면 일부는 Apple Silicon Mac(macOS, Apple clang 21)에서, 나머지는 Ubuntu(x86_64, gcc 15)에서 찍었습니다. 최종 구현은 `mk3/` 폴더에 있습니다.
+
+### 준비물
+
+| 운영체제 | 설치 명령 |
+|:--|:--|
+| macOS | `xcode-select --install` |
+| Ubuntu | `sudo apt install build-essential git` |
 
 ```bash
-cd mk3/mandatory && make
-./philo 5 800 200 200        # 철학자 수, 죽는 시간, 먹는 시간, 자는 시간 (ms)
-./philo 5 800 200 200 7      # 모두 7번씩 먹으면 종료
+uname -sm
+cc --version
+make --version
+```
 
-cd ../bonus && make
+<img src="https://raw.githubusercontent.com/shinyeonggi/duckgii-readme-runner/main/assets/philosophers/m00-env.png" width="720" alt="도구 확인 (macOS)">
+
+<img src="https://raw.githubusercontent.com/shinyeonggi/duckgii-readme-runner/main/assets/philosophers/00-env.png" width="720" alt="도구 확인 (Ubuntu)">
+
+### 1단계. 코드 받기
+
+```bash
+git clone https://github.com/duckgii/philosophers.git
+cd philosophers
+ls . mk3
+```
+
+`mk3/` 안에 `mandatory/`(필수)와 `bonus/`(보너스)가 있으면 됩니다. `philo/`, `philo_2/`, `philo_bonus/`는 이전 버전입니다.
+
+<img src="https://raw.githubusercontent.com/shinyeonggi/duckgii-readme-runner/main/assets/philosophers/01-clone.png" width="720" alt="코드 받기">
+
+### 2단계. 필수(philo) 빌드
+
+```bash
+cd mk3/mandatory
+make
+```
+
+이 코드는 42서울 클러스터의 컴파일러 기준으로 작성했습니다. 최신 clang과 gcc는 `free2.c`의 쓰지 않는 변수 `idx`를 경고로 잡고, `-Werror` 때문에 빌드가 멈춥니다.
+
+<img src="https://raw.githubusercontent.com/shinyeonggi/duckgii-readme-runner/main/assets/philosophers/90-mac-build-error.png" width="720" alt="macOS 기본 make 실패">
+
+`-Werror`만 빼고 빌드하면 `philo`가 만들어집니다. macOS와 Ubuntu 모두 같은 명령입니다.
+
+```bash
+make CFLAGS='-Wall -Wextra'
+```
+
+<img src="https://raw.githubusercontent.com/shinyeonggi/duckgii-readme-runner/main/assets/philosophers/m03-make.png" width="720" alt="macOS make 성공">
+
+<img src="https://raw.githubusercontent.com/shinyeonggi/duckgii-readme-runner/main/assets/philosophers/03-make.png" width="720" alt="Ubuntu make 성공">
+
+### 3단계. 인자 형식과 잘못된 인자
+
+```bash
+./philo <철학자 수> <죽는 시간> <먹는 시간> <자는 시간> [각자 먹을 횟수]
+```
+
+시간 단위는 ms입니다. 인자가 4개나 5개가 아니거나, 0 이하이거나, 숫자가 아니면 `Arguments are invalid!!`를 출력하고 종료 코드 1로 끝납니다.
+
+```bash
+./philo 5 800 200
+./philo 5 -800 200 200
+./philo 0 800 200 200
+./philo 5 800 abc 200
+```
+
+<img src="https://raw.githubusercontent.com/shinyeonggi/duckgii-readme-runner/main/assets/philosophers/04-args-error.png" width="720" alt="잘못된 인자">
+
+### 4단계. 아무도 죽지 않는 경우
+
+```bash
+./philo 5 800 200 200
+```
+
+출력은 `시작 후 경과 시간(ms) 철학자 번호 상태` 형식입니다. 5명이 먹고, 자고, 생각하기를 반복하며 멈추지 않습니다. 끝내려면 `Ctrl+C`를 누릅니다. 아래 화면은 3초 동안 나온 출력입니다.
+
+<img src="https://raw.githubusercontent.com/shinyeonggi/duckgii-readme-runner/main/assets/philosophers/u05-no-death.png" width="720" alt="5 800 200 200">
+
+### 5단계. 먹을 횟수를 정해 끝내기
+
+다섯 번째 인자를 주면 모두 그 횟수만큼 먹었을 때 스스로 끝납니다.
+
+```bash
+./philo 5 800 200 200 3
+```
+
+<img src="https://raw.githubusercontent.com/shinyeonggi/duckgii-readme-runner/main/assets/philosophers/u05c-mandatory-must-eat.png" width="720" alt="5 800 200 200 3">
+
+출력을 파일로 받아 철학자마다 몇 번 먹었는지 세어 보면, 세 번 돌려 세 번 모두 아무도 죽지 않고 7번 이상씩 먹은 뒤 끝났습니다.
+
+```bash
+./philo 5 800 200 200 7 > eat.txt
+grep 'is eating' eat.txt | awk '{print $2}' | sort | uniq -c
+```
+
+<img src="https://raw.githubusercontent.com/shinyeonggi/duckgii-readme-runner/main/assets/philosophers/m08-must-eat-count.png" width="720" alt="7번씩 먹기 (macOS, 3회)">
+
+더 오래 돌려도 죽지 않는지 확인했습니다. 20번씩 먹는 동안 약 10초, 511줄이 출력됐고 사망은 없었습니다. 여유가 10ms뿐인 `4 410 200 200`도 세 번 모두 아무도 죽지 않았습니다.
+
+<img src="https://raw.githubusercontent.com/shinyeonggi/duckgii-readme-runner/main/assets/philosophers/u05b-no-death-count.png" width="720" alt="20번씩 먹기">
+
+<img src="https://raw.githubusercontent.com/shinyeonggi/duckgii-readme-runner/main/assets/philosophers/u06-410.png" width="720" alt="4 410 200 200 세 번">
+
+### 6단계. 죽는 경우
+
+철학자가 1명이면 포크가 하나뿐이라 먹지 못하고, 죽는 시간인 800ms에 `died`가 찍힙니다.
+
+```bash
+./philo 1 800 200 200
+```
+
+<img src="https://raw.githubusercontent.com/shinyeonggi/duckgii-readme-runner/main/assets/philosophers/m09-death-1.png" width="720" alt="철학자 1명">
+
+`4 310 200 100`은 먹는 데 200ms, 자는 데 100ms가 걸려 다음 차례를 기다리는 사이에 310ms가 지나 버립니다. 사망 메시지 뒤에는 아무것도 출력되지 않습니다.
+
+```bash
+./philo 4 310 200 100
+```
+
+<img src="https://raw.githubusercontent.com/shinyeonggi/duckgii-readme-runner/main/assets/philosophers/m10-death-4.png" width="720" alt="4 310 200 100 사망">
+
+### 7단계. 보너스(philo_bonus) 빌드
+
+```bash
+cd ../bonus
+make
+```
+
+필수와 같은 이유로 `-Werror`에서 멈춥니다.
+
+<img src="https://raw.githubusercontent.com/shinyeonggi/duckgii-readme-runner/main/assets/philosophers/m11-bonus-default.png" width="720" alt="보너스 기본 make 실패 (macOS)">
+
+macOS에서는 `-Werror`만 빼면 됩니다.
+
+```bash
+make CFLAGS='-Wall -Wextra'
+```
+
+<img src="https://raw.githubusercontent.com/shinyeonggi/duckgii-readme-runner/main/assets/philosophers/m12-bonus-make.png" width="720" alt="보너스 make (macOS)">
+
+Ubuntu에서는 `O_CREAT`가 선언되지 않았다는 에러가 하나 더 납니다. macOS에서는 다른 헤더를 통해 `O_CREAT`가 함께 선언되지만, Linux에서는 `fcntl.h`를 따로 불러와야 하기 때문입니다. 코드를 고치지 않고 `-include fcntl.h`로 헤더를 붙여 빌드합니다.
+
+```bash
+make CFLAGS='-Wall -Wextra -pthread -include fcntl.h'
+```
+
+<img src="https://raw.githubusercontent.com/shinyeonggi/duckgii-readme-runner/main/assets/philosophers/11-bonus-default.png" width="720" alt="보너스 기본 make 실패 (Ubuntu)">
+
+<img src="https://raw.githubusercontent.com/shinyeonggi/duckgii-readme-runner/main/assets/philosophers/12-bonus-make.png" width="720" alt="보너스 make (Ubuntu)">
+
+### 8단계. 보너스 실행
+
+인자는 필수와 같습니다. 철학자 하나가 프로세스 하나입니다.
+
+```bash
 ./philo_bonus 5 800 200 200
 ```
 
-출력은 `시작 후 경과 시간(ms) 철학자 번호 상태` 형식입니다.
+<img src="https://raw.githubusercontent.com/shinyeonggi/duckgii-readme-runner/main/assets/philosophers/u13-bonus-run.png" width="720" alt="보너스 5 800 200 200">
 
-```
-<ms> <번호> has taken a fork
-<ms> <번호> is eating
-<ms> <번호> is sleeping
-<ms> <번호> is thinking
-<ms> <번호> died
+```bash
+./philo_bonus 5 800 200 200 3
 ```
 
-인자가 4개나 5개가 아니거나 0 이하의 값이 있으면 `Arguments are invalid!!`를 출력하고 종료합니다.
+<img src="https://raw.githubusercontent.com/shinyeonggi/duckgii-readme-runner/main/assets/philosophers/u14-bonus-must-eat.png" width="720" alt="보너스 5 800 200 200 3">
+
+7번씩 먹게 하고 횟수를 세면 모두 7번 이상 먹고 사망 없이 끝났습니다.
+
+<img src="https://raw.githubusercontent.com/shinyeonggi/duckgii-readme-runner/main/assets/philosophers/u14b-bonus-must-eat-count.png" width="720" alt="보너스 7번씩 먹기 집계">
+
+죽는 경우도 필수와 같은 결과가 나옵니다.
+
+```bash
+./philo_bonus 4 310 200 100
+./philo_bonus 1 800 200 200
+```
+
+<img src="https://raw.githubusercontent.com/shinyeonggi/duckgii-readme-runner/main/assets/philosophers/u15-bonus-death-4.png" width="720" alt="보너스 4 310 200 100 사망">
+
+<img src="https://raw.githubusercontent.com/shinyeonggi/duckgii-readme-runner/main/assets/philosophers/u16-bonus-death-1.png" width="720" alt="보너스 철학자 1명">
+
+### 9단계. 정리
+
+```bash
+cd ../mandatory && make fclean
+cd ../bonus && make fclean
+```
+
+<img src="https://raw.githubusercontent.com/shinyeonggi/duckgii-readme-runner/main/assets/philosophers/17-fclean.png" width="720" alt="make fclean">
+
+### 자주 나는 문제
+
+**`make`가 `variable 'idx' set but not used` 같은 에러로 멈춥니다.**
+
+최신 컴파일러가 경고를 더 많이 잡고 `-Werror`가 그 경고를 에러로 바꾼 것입니다. 2단계, 7단계처럼 `make CFLAGS='-Wall -Wextra'`로 빌드하세요.
+
+**Ubuntu에서 보너스 빌드가 `O_CREAT undeclared`로 멈춥니다.**
+
+7단계의 `-include fcntl.h`를 붙여 빌드하세요.
+
+**보너스 출력을 파일이나 파이프로 받으면 아무것도 안 나옵니다.**
+
+<img src="https://raw.githubusercontent.com/shinyeonggi/duckgii-readme-runner/main/assets/philosophers/m13-bonus-no-death.png" width="720" alt="보너스 출력을 파일로 받았을 때">
+
+철학자 프로세스는 `printf`로 출력하고, 부모 프로세스가 끝날 때 `kill`로 정리됩니다. 터미널에 바로 찍을 때는 줄마다 출력되지만, 파일이나 파이프로 보내면 출력이 버퍼에 쌓여 있다가 프로세스와 함께 사라집니다. 보너스는 터미널에서 직접 실행해서 보세요. 결과를 파일로 남기고 싶다면 `script` 명령으로 터미널 출력을 그대로 기록하면 됩니다(위 8단계 집계 화면이 그렇게 만든 것입니다).
+
+Ubuntu에서 실제로 쓴 명령입니다.
+
+```bash
+script -qefc './philo_bonus 5 800 200 200 7' eat.txt
+```
+
+**가상 머신에서 출력을 파일로 받으면 가끔 철학자가 죽습니다.**
+
+가상 머신에서 출력을 파일로 받으며 돌렸을 때 사망이 찍힌 적이 있습니다. 위 4~5단계 화면을 찍을 때는 사망이 없었습니다.
+
+- macOS 가상 머신(CPU 3개)에서 `./philo 4 410 200 200 > log.txt`: 한 번 410ms에 사망
+- Ubuntu 가상 머신에서 `./philo 5 800 200 200 7 > eat.txt`: 두 번 돌려 두 번 모두 한 명이 사망(1000ms, 3402ms)
+
+시간 여유가 적거나 컴퓨터가 바쁘면 결과가 달라질 수 있으니, 평가하듯 확인하려면 다른 프로그램을 끄고 터미널에서 직접 여러 번 돌려 보세요.
+
+<img src="https://raw.githubusercontent.com/shinyeonggi/duckgii-readme-runner/main/assets/philosophers/m06-no-death-4.png" width="720" alt="macOS에서 4 410 200 200">
+
+<img src="https://raw.githubusercontent.com/shinyeonggi/duckgii-readme-runner/main/assets/philosophers/08-must-eat-count.png" width="720" alt="Ubuntu에서 5 800 200 200 7 파일 출력">
 
 ## 공부한 개념
 
